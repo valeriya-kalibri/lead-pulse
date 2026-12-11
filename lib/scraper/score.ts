@@ -1,4 +1,4 @@
-import type { Score, OfferType } from '@/types'
+import type { Score, OfferType, Qualification } from '@/types'
 
 export interface ScoreResult {
   score: Score
@@ -260,6 +260,80 @@ function isEnterpriseTeam(employeeCount: string | null): boolean {
   return employeeCount.includes('50+')
 }
 
+/** Hooks read as one line — keep the offer phrase short even if the model ran long */
+function shortOffer(phrase: string | null): string {
+  if (!phrase) return 'their service'
+  const clean = phrase.trim().replace(/\.$/, '')
+  const words = clean.split(/\s+/)
+  return words.length > 14 ? `${words.slice(0, 14).join(' ')}…` : clean
+}
+
+/**
+ * Scores from the qualification pass — real facts beat keyword hits, so this runs
+ * first whenever a qualification exists for the prospect. Evidence strings go in
+ * score_reason; hooks stay readable prose.
+ */
+function scoreSalesCoachingFromQualification(q: Qualification): ScoreResult {
+  const sells = shortOffer(q.what_they_sell)
+  const priceQualifies = q.price_band === '3k_25k' || q.price_band === 'over_25k'
+  const hasMaterial = q.material_to_upload.length > 0
+
+  const blocking = q.disqualifiers.filter((d) => d !== 'nothing_to_upload')
+  if (blocking.length > 0 || q.price_band === 'under_3k') {
+    const reason =
+      q.price_band === 'under_3k' && blocking.length === 0
+        ? 'Engagements under $3K — too small for a seat-priced coaching tool'
+        : `Disqualified: ${blocking.join(', ')}`
+    return {
+      score: 'cold',
+      score_reason: reason,
+      outreach_hook: 'Outside the ICP — skip',
+    }
+  }
+
+  // HOT — sells on calls, and either a team is doing it or the engagement is priced in band
+  if (q.sells_on_calls === true && (q.has_sales_team === true || priceQualifies)) {
+    const evidence = q.has_sales_team
+      ? q.sales_team_evidence ?? 'sales staff on file'
+      : 'owner sells'
+    const priceBit = q.price_evidence ? ` at ${q.price_evidence}` : ''
+    const materialBit = hasMaterial ? `; publishes ${q.material_to_upload.slice(0, 2).join(', ')}` : ''
+    return {
+      score: 'hot',
+      score_reason: `Sells ${sells}${priceBit} on booked calls — ${evidence}${materialBit}`,
+      outreach_hook: q.has_sales_team
+        ? `Every ${sells} deal rides on one live call, and whoever takes it has no coach in the room`
+        : `You close ${sells}${priceBit} on calls you take yourself — one missed pricing answer is the whole deal`,
+    }
+  }
+
+  // WARM — sells on calls, but the offer or the team is still unproven
+  if (q.sells_on_calls === true) {
+    return {
+      score: 'warm',
+      score_reason: `Sells ${sells} on calls — price band ${q.price_band.replace(/_/g, ' ')}, sales team unconfirmed`,
+      outreach_hook: `Books calls to sell ${sells} — worth confirming deal size and who takes those calls`,
+    }
+  }
+
+  // WARM — a sales team exists, or a priced in-band engagement, even without a visible booking path
+  if (q.has_sales_team === true || priceQualifies) {
+    return {
+      score: 'warm',
+      score_reason: q.has_sales_team
+        ? `Has people selling (${q.sales_team_evidence ?? 'sales staff on file'}) — no booking path found on the site`
+        : `${sells} priced in band (${q.price_evidence ?? q.price_band}) — sales motion not visible on the site`,
+      outreach_hook: `They sell ${sells} — the close still happens in a conversation, just not one booked from the site`,
+    }
+  }
+
+  return {
+    score: 'cold',
+    score_reason: q.fit_summary || 'No evidence of a high-ticket offer sold in live conversations',
+    outreach_hook: 'No booked-call sales motion found — low fit for live call coaching',
+  }
+}
+
 function scoreSalesCoaching(params: {
   hasOnlineBooking: 'yes' | 'no' | 'unknown'
   hasContactForm: 'yes' | 'no' | 'unknown'
@@ -269,6 +343,7 @@ function scoreSalesCoaching(params: {
   employeeCount: string | null
   revenueRange: string | null
   criteria: string[]
+  qualification: Qualification | null
 }): ScoreResult {
   const {
     hasOnlineBooking,
@@ -277,7 +352,10 @@ function scoreSalesCoaching(params: {
     crmEmrPlatform,
     employeeCount,
     criteria,
+    qualification,
   } = params
+
+  if (qualification) return scoreSalesCoachingFromQualification(qualification)
 
   const booksCalls = hasOnlineBooking === 'yes'
   const hasServices = highTicketServices.length > 0
@@ -366,6 +444,7 @@ export function scoreProspect(params: {
   employeeCount?: string | null
   crmEmrPlatform?: string | null
   crmPlatform?: string | null
+  qualification?: Qualification | null
   criteria: string[]
   offerType?: OfferType
 }): ScoreResult {
@@ -381,6 +460,7 @@ export function scoreProspect(params: {
       employeeCount: params.employeeCount ?? null,
       revenueRange: params.revenueRange ?? null,
       criteria: params.criteria,
+      qualification: params.qualification ?? null,
     })
   }
 

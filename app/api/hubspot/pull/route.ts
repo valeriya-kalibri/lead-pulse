@@ -61,8 +61,13 @@ async function batchReadCompanies(ids: string[], apiKey: string): Promise<HsComp
   return results
 }
 
-async function batchGetPrimaryContacts(companyIds: string[], apiKey: string): Promise<Map<string, string>> {
-  const map = new Map<string, string>() // companyId → contactId
+// Up to MAX_CONTACTS_PER_COMPANY associated contacts per company. The first is the
+// primary contact; the rest are read only for their job titles, which is how we tell
+// whether the company has people selling other than the owner.
+const MAX_CONTACTS_PER_COMPANY = 5
+
+async function batchGetCompanyContacts(companyIds: string[], apiKey: string): Promise<Map<string, string[]>> {
+  const map = new Map<string, string[]>() // companyId → contactIds
   for (let i = 0; i < companyIds.length; i += 100) {
     const chunk = companyIds.slice(i, i + 100)
     const res = await fetch(`${HS_BASE}/crm/v4/associations/companies/contacts/batch/read`, {
@@ -73,8 +78,11 @@ async function batchGetPrimaryContacts(companyIds: string[], apiKey: string): Pr
     if (!res.ok) continue
     const data = await res.json()
     for (const r of data.results ?? []) {
-      const contactId = r.to?.[0]?.toObjectId
-      if (contactId) map.set(String(r.from.id), String(contactId))
+      const ids = (r.to ?? [])
+        .map((t: { toObjectId?: unknown }) => (t.toObjectId ? String(t.toObjectId) : null))
+        .filter((v: string | null): v is string => Boolean(v))
+        .slice(0, MAX_CONTACTS_PER_COMPANY)
+      if (ids.length > 0) map.set(String(r.from.id), ids)
     }
   }
   return map
@@ -85,6 +93,7 @@ interface HsContactProps {
   lastName: string | null
   email: string | null
   phone: string | null
+  jobTitle: string | null
 }
 
 async function batchReadContacts(ids: string[], apiKey: string): Promise<Map<string, HsContactProps>> {
@@ -96,7 +105,7 @@ async function batchReadContacts(ids: string[], apiKey: string): Promise<Map<str
       method: 'POST',
       headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        properties: ['firstname', 'lastname', 'email', 'phone'],
+        properties: ['firstname', 'lastname', 'email', 'phone', 'jobtitle'],
         inputs: chunk.map((id) => ({ id })),
       }),
     })
@@ -109,6 +118,7 @@ async function batchReadContacts(ids: string[], apiKey: string): Promise<Map<str
         lastName: p.lastname ?? null,
         email: p.email ?? null,
         phone: p.phone ?? null,
+        jobTitle: p.jobtitle ?? null,
       })
     }
   }
@@ -285,12 +295,12 @@ export async function POST(req: NextRequest) {
 
   // ── Batch-fetch company details, associations, and contacts ────────────────
 
-  const [companies, contactIdByCompany] = await Promise.all([
+  const [companies, contactIdsByCompany] = await Promise.all([
     batchReadCompanies(companyIds, apiKey),
-    batchGetPrimaryContacts(companyIds, apiKey),
+    batchGetCompanyContacts(companyIds, apiKey),
   ])
 
-  const contactIds = [...contactIdByCompany.values()]
+  const contactIds = [...contactIdsByCompany.values()].flat()
   const contactDetails = contactIds.length > 0 ? await batchReadContacts(contactIds, apiKey) : new Map<string, HsContactProps>()
 
   // ── Determine target list ──────────────────────────────────────────────────
@@ -356,13 +366,23 @@ export async function POST(req: NextRequest) {
   for (const company of companies) {
     if (!company.domain) continue // skip companies with no domain — can't scrape
 
-    const contactId = contactIdByCompany.get(company.id) ?? null
+    const companyContactIds = contactIdsByCompany.get(company.id) ?? []
+    const contactId = companyContactIds[0] ?? null
     const contact = contactId ? (contactDetails.get(contactId) ?? null) : null
     const contactName = [contact?.firstName, contact?.lastName].filter(Boolean).join(' ') || null
+    const teamTitles = [
+      ...new Set(
+        companyContactIds
+          .map((cid) => contactDetails.get(cid)?.jobTitle)
+          .filter((t): t is string => Boolean(t))
+      ),
+    ]
     const domain = extractDomain(company.domain)
 
     const hsContactFields = {
       contact_name: contactName,
+      job_title: contact?.jobTitle ?? null,
+      team_titles: teamTitles.length > 0 ? teamTitles : null,
       email: contact?.email ?? null,
       phone: contact?.phone ?? null,
       business_name: company.name,

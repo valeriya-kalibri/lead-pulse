@@ -137,8 +137,11 @@ Return only valid JSON:
       messages: [{ role: 'user', content: userMessage }],
     })
 
-    const block = msg.content[0]
-    if (block.type !== 'text') throw new Error('Unexpected response type')
+    // A thinking block can precede the answer — never assume content[0] is the text
+    const block = msg.content.find((c) => c.type === 'text')
+    if (!block || block.type !== 'text') {
+      throw new Error(`No text in response (stop_reason: ${msg.stop_reason})`)
+    }
 
     const raw = block.text.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim()
     sequence = JSON.parse(raw)

@@ -16,6 +16,8 @@ export interface ScrapeResult {
   data?: Partial<Prospect>
   error?: string
   errorType?: ErrorType
+  /** The HTML the detections ran on — reused by the qualification pass so it never refetches */
+  html?: string
 }
 
 function categorizeError(err: unknown, status?: number): ErrorType {
@@ -128,6 +130,7 @@ export function scrapeHtml(
 
   return {
     success: true,
+    html,
     data: {
       business_name: businessName,
       has_chatbot: criteria.includes('chatbot') ? chatbot.hasChat : 'unknown',

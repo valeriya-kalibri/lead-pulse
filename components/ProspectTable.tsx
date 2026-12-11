@@ -6,6 +6,7 @@ import ScoreBadge from './ScoreBadge'
 import ScrapeStatusBadge from './ScrapeStatusBadge'
 import FilterBar, { type Filters, DEFAULT_FILTERS } from './FilterBar'
 import IntelCard from './IntelCard'
+import QualificationPanel from './QualificationPanel'
 
 interface Props {
   prospects: Prospect[]
@@ -873,6 +874,9 @@ export default function ProspectTable({
                     <tr key={`${p.id}-exp`} className="bg-[#F5F7FF]">
                       <td colSpan={colCount} className="px-6 py-4">
                         <div className="grid grid-cols-2 gap-4 text-xs">
+
+                          {/* Qualification pass — what they sell, how, and who sells it */}
+                          {p.qualification && <QualificationPanel qualification={p.qualification} />}
 
                           {/* Contact info from CSV */}
                           {(p.contact_name || p.email || p.phone || p.city || p.state) && (

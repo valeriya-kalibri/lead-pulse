@@ -147,10 +147,15 @@ export async function POST(req: NextRequest, { params }: Props) {
     revenue_range: prospect.revenue_range,
     city: prospect.city,
     state: prospect.state,
+    job_title: prospect.job_title,
+    contact_titles_on_file: prospect.team_titles,
   }
 
   const userMessage = `Prospect data:
 ${JSON.stringify(scrapeSnapshot, null, 2)}
+
+Qualification (extracted from their own pages during the scrape — treat as established fact, do not contradict it):
+${prospect.qualification ? JSON.stringify(prospect.qualification, null, 2) : '(not run for this prospect)'}
 
 Homepage content:
 ${homeText || '(not available)'}
@@ -188,8 +193,11 @@ Return a JSON object with exactly these fields:
       messages: [{ role: 'user', content: userMessage }],
     })
 
-    const block = msg.content[0]
-    if (block.type !== 'text') throw new Error('Unexpected response type')
+    // A thinking block can precede the answer — never assume content[0] is the text
+    const block = msg.content.find((c) => c.type === 'text')
+    if (!block || block.type !== 'text') {
+      throw new Error(`No text in response (stop_reason: ${msg.stop_reason})`)
+    }
 
     // Strip any accidental markdown fences
     const raw = block.text.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim()

@@ -29,6 +29,37 @@ export interface IntelData {
   conversation_starters: string[]
   pain_indicators: string
 }
+export type OfferModel = 'retainer' | 'project' | 'productized' | 'hourly' | 'subscription' | 'unclear'
+export type PriceBand = 'under_3k' | '3k_25k' | 'over_25k' | 'unknown'
+export type Disqualifier =
+  | 'b2c'
+  | 'enterprise_procurement'
+  | 'in_person_only'
+  | 'no_sales_conversation'
+  | 'nothing_to_upload'
+
+/**
+ * What the prospect sells, how they sell it, and who sells it — extracted from the
+ * prospect's own pages during the scrape. Stored on prospects.qualification (jsonb).
+ */
+export interface Qualification {
+  what_they_sell: string | null
+  offer_model: OfferModel
+  price_band: PriceBand
+  price_evidence: string | null
+  sells_on_calls: boolean | null
+  call_evidence: string | null
+  has_sales_team: boolean | null
+  sales_team_evidence: string | null
+  team_size_estimate: string | null
+  material_to_upload: string[]
+  pain_signals: string[]
+  disqualifiers: Disqualifier[]
+  fit_summary: string
+  confidence: 'high' | 'medium' | 'low'
+  pages_read: string[]
+}
+
 export type Score = 'hot' | 'warm' | 'cold'
 export type ScrapeStatus = 'pending' | 'processing' | 'complete' | 'error' | 'skipped'
 export type ListStatus = 'pending' | 'processing' | 'complete' | 'error'
@@ -103,6 +134,10 @@ export interface Prospect {
   employee_count: string | null
   revenue_range: string | null
   contact_name: string | null
+  job_title: string | null
+  team_titles: string[] | null
+  qualification: Qualification | null
+  qualification_generated_at: string | null
   phone: string | null
   email: string | null
   city: string | null

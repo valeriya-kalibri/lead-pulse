@@ -229,6 +229,22 @@ export function prospectsToCSV(prospects: Prospect[], criteria: string[] = ALL_C
     base.intel_social_signals = p.intel?.social_signals ?? ''
     base.intel_conversation_starters = (p.intel?.conversation_starters ?? []).join(' | ')
 
+    // Qualification pass — what they sell, how, and who sells it. Blank when not run.
+    const q = p.qualification
+    base.job_title = p.job_title ?? ''
+    base.team_titles = (p.team_titles ?? []).join(' | ')
+    base.qual_what_they_sell = q?.what_they_sell ?? ''
+    base.qual_offer_model = q?.offer_model ?? ''
+    base.qual_price_band = q?.price_band ?? ''
+    base.qual_price_evidence = q?.price_evidence ?? ''
+    base.qual_sells_on_calls = q?.sells_on_calls === null || q?.sells_on_calls === undefined ? '' : String(q.sells_on_calls)
+    base.qual_has_sales_team = q?.has_sales_team === null || q?.has_sales_team === undefined ? '' : String(q.has_sales_team)
+    base.qual_sales_team_evidence = q?.sales_team_evidence ?? ''
+    base.qual_material_to_upload = (q?.material_to_upload ?? []).join(' | ')
+    base.qual_pain_signals = (q?.pain_signals ?? []).join(' | ')
+    base.qual_disqualifiers = (q?.disqualifiers ?? []).join(' | ')
+    base.qual_fit_summary = q?.fit_summary ?? ''
+
     // V2 — Email sequence fields
     base.outreach_email_subject_1 = p.outreach_email_subject_1 ?? ''
     base.outreach_email_body_1    = p.outreach_email_body_1 ?? ''

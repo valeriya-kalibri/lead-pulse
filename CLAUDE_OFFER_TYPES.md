@@ -156,6 +156,16 @@ Scoring is already dynamic — only selected criteria are used. Offer type adds 
 
 ### Sales Coaching Scoring (new)
 
+**Facts first.** When a qualification record exists for the prospect (see *Qualification Pass* below), the score comes from those facts and the keyword table below is not used. The keyword rules only apply when the pass was skipped by the pre-filter or the model call failed.
+
+| Score | Logic (from qualification facts) |
+|---|---|
+| 🔥 **HOT** | `sells_on_calls` AND (`has_sales_team` OR price band `3k_25k` / `over_25k`) |
+| ⚡ **WARM** | `sells_on_calls` with price or team unconfirmed. OR a sales team / in-band price with no booking path on the site |
+| ❄️ **COLD** | Any blocking disqualifier (`b2c`, `enterprise_procurement`, `in_person_only`, `no_sales_conversation`), price band `under_3k`, or no evidence of a high-ticket offer sold in conversation |
+
+**Fallback — keyword signals only:**
+
 | Score | Logic |
 |---|---|
 | 🔥 **HOT** | Booking link / "book a call" CTA detected AND service keywords found (retainer, engagement, discovery call). OR: booking link + a CRM platform in use + 1–15 employees. |
@@ -163,6 +173,48 @@ Scoring is already dynamic — only selected criteria are used. Offer type adds 
 | ❄️ **COLD** | 50+ employees — enterprise sales org, outside the self-serve seat-priced ICP. OR no booked-call motion and no high-ticket engagement language at all. |
 
 Chatbot presence is irrelevant to this offer and is never used in its formula. `employee_count` and `revenue_range` come from the CSV / HubSpot record; `processJob` now passes them into scoring so they apply on the first scrape, not only on clone.
+
+---
+
+## Qualification Pass
+
+Keyword matching tells you what vocabulary a site uses. It cannot tell you what a prospect sells, what it costs, or whether anyone besides the owner is on the calls. The qualification pass answers those directly and is what the `sales_coaching` score is built on.
+
+**Where it runs:** `lib/scraper/qualify.ts`, called from `processJob` after a successful scrape, for `sales_coaching` lists only.
+
+**Pre-filter (`shouldQualify`) — no model call unless a prospect clears it:**
+- Skip if `employee_count` is `50+` — enterprise sales org, out of ICP.
+- Pass immediately if any contact title on file matches a sales title (AE, SDR, closer, head of sales, business development).
+- Otherwise require one sign of a B2B sales motion: booking widget, a service keyword hit, a CRM, or a contact form.
+
+**What it reads:** the homepage plus up to four internal pages, 3,500 characters each, in priority order — pricing / services / about / team / careers / case studies. The homepage HTML is reused from the scrape (`ScrapeResult.html`), so the pass never refetches it and works on Playwright-rendered sites too. Among pages matching a pattern it takes the shallowest URL, so `/services` wins over `/services/saas-seo-for-fintech`. If the nav yields nothing it probes `/pricing`, `/services`, `/about`, `/team` directly.
+
+**Timing:** about 5–10 seconds per qualified prospect, on top of the scrape itself.
+
+**What it extracts** (stored on `prospects.qualification` jsonb, shape = `Qualification` in `types/index.ts`):
+
+| Field | Answers |
+|---|---|
+| `what_they_sell`, `offer_model` | What the offer actually is, in their words — retainer, project, productized, hourly, subscription |
+| `price_band`, `price_evidence` | The $3K–$25K gate, with the quoted price text that proved it |
+| `sells_on_calls`, `call_evidence` | Does the deal close in a live conversation |
+| `has_sales_team`, `sales_team_evidence`, `team_size_estimate` | Is anyone other than the owner selling |
+| `material_to_upload` | Published pricing, case studies, FAQ — what a Kalibri knowledge base could be grounded in |
+| `pain_signals` | Evidenced friction: hiring closers now, no published pricing, no entry offer |
+| `disqualifiers` | `b2c`, `enterprise_procurement`, `in_person_only`, `no_sales_conversation`, `nothing_to_upload` |
+| `confidence`, `pages_read` | How much the pages actually said, and which were read |
+
+**Contact titles beat inference.** `prospects.job_title` and `prospects.team_titles` carry every title seen for that company — from the Apollo CSV (all rows for the URL, collected before dedupe throws them away) and from HubSpot (up to 5 associated contacts). A sales title there sets `has_sales_team = true` and overrides whatever the model concluded from the site.
+
+**Model and cost:** Haiku (`QUALIFY_MODEL` env var, default `claude-haiku-5-5`), `max_tokens` 2500.
+
+> **Never read `msg.content[0]` as the answer.** Haiku emits a *thinking* block before its text. At 900 max tokens the response was truncated mid-thought, so there was no text block at all and the pass silently returned null for every prospect. Always `msg.content.find(c => c.type === 'text')` and leave headroom. The intel and sequence routes carried the same assumption and were fixed with it.
+
+Cost: Roughly $0.003–$0.01 per qualified prospect — about $1–$5 on a 500-row list, less once the pre-filter drops the obvious misses. A failed or skipped pass is never fatal: the prospect keeps its keyword score and `qualification_generated_at` stays null.
+
+**Reuse:** the qualification is a fact about the business, not about the offer, so it carries over on clone and is injected into every Intel Card prompt (all offers) as established fact the model must not contradict. Job counts land in `scrape_jobs.error_summary.qualification` and show in the job summary panel.
+
+**Migration:** `docs/migrations/015_qualification_pass.sql`.
 
 ---
 

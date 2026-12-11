@@ -1,7 +1,9 @@
 import { scrapeUrl, scrapeHtml, sleep } from '@/lib/scraper'
 import { playwrightFetch } from '@/lib/scraper/playwrightFetch'
 import { createServiceClient } from '@/lib/supabase/server'
-import type { ErrorSummary, ErrorType, OfferType } from '@/types'
+import { qualifyProspect, shouldQualify } from '@/lib/scraper/qualify'
+import { scoreProspect } from '@/lib/scraper/score'
+import type { ErrorSummary, ErrorType, OfferType, Qualification, Score } from '@/types'
 
 export async function processJob(
   listId: string,
@@ -23,7 +25,7 @@ export async function processJob(
 
   const { data: pendingProspects } = await db
     .from('prospects')
-    .select('id, website_url, employee_count, revenue_range')
+    .select('id, website_url, business_name, employee_count, revenue_range, job_title, team_titles')
     .eq('list_id', listId)
     .eq('scrape_status', 'pending')
 
@@ -42,6 +44,9 @@ export async function processJob(
   let cold = 0
   let totalMs = 0
   let playwrightFallbackCount = 0
+  let qualifyAttempted = 0
+  let qualified = 0
+  let preFiltered = 0
   const errorTypeCounts: Partial<Record<ErrorType, number>> = {}
 
   for (const prospect of pendingProspects) {
@@ -68,10 +73,66 @@ export async function processJob(
     totalMs += Date.now() - t0
 
     if (result.success && result.data) {
+      // Qualification pass — facts about what they sell and who sells it.
+      // Gated by a cheap pre-filter so obvious misses never cost a model call.
+      let qualification: Qualification | null = null
+      if (offerType === 'sales_coaching') {
+        const passesPreFilter = shouldQualify({
+          hasOnlineBooking: result.data.has_online_booking ?? null,
+          hasContactForm: result.data.has_contact_form ?? null,
+          services: result.data.high_ticket_services ?? [],
+          crmPlatform: result.data.crm_platform ?? null,
+          employeeCount: prospect.employee_count ?? null,
+          teamTitles: prospect.team_titles ?? null,
+        })
+        if (passesPreFilter) {
+          qualifyAttempted++
+          qualification = await qualifyProspect({
+            websiteUrl: prospect.website_url,
+            homeHtml: result.html,
+            businessName: prospect.business_name ?? result.data.business_name ?? null,
+            employeeCount: prospect.employee_count ?? null,
+            revenueRange: prospect.revenue_range ?? null,
+            teamTitles: prospect.team_titles ?? null,
+          })
+          if (qualification) qualified++
+        } else {
+          preFiltered++
+        }
+      }
+
+      // Re-score on the extracted facts — the keyword score was only the gate
+      const rescored = qualification
+        ? scoreProspect({
+            hasChat: result.data.has_chatbot ?? 'unknown',
+            chatPlatform: result.data.chatbot_platform ?? null,
+            hasOnlineBooking: result.data.has_online_booking ?? 'unknown',
+            hasContactForm: result.data.has_contact_form ?? 'unknown',
+            highTicketServices: result.data.high_ticket_services ?? [],
+            crmPlatform: result.data.crm_platform ?? null,
+            crmEmrPlatform: result.data.crm_emr_platform ?? null,
+            employeeCount: prospect.employee_count ?? null,
+            revenueRange: prospect.revenue_range ?? null,
+            qualification,
+            criteria,
+            offerType,
+          })
+        : null
+
       const dataToWrite = {
         ...result.data,
         ...(usedPlaywright && { scrape_source: 'playwright' }),
+        ...(qualification && {
+          qualification,
+          qualification_generated_at: new Date().toISOString(),
+        }),
+        ...(rescored && {
+          score: rescored.score,
+          score_reason: rescored.score_reason,
+          outreach_hook: rescored.outreach_hook,
+        }),
       }
+      const finalScore: Score = rescored?.score ?? result.data.score ?? 'cold'
       const { error: updateErr } = await db
         .from('prospects')
         .update(dataToWrite)
@@ -84,8 +145,8 @@ export async function processJob(
           .eq('id', prospect.id)
         failed++
       } else {
-        if (result.data.score === 'hot') hot++
-        else if (result.data.score === 'warm') warm++
+        if (finalScore === 'hot') hot++
+        else if (finalScore === 'warm') warm++
         else cold++
       }
     } else {
@@ -112,13 +173,19 @@ export async function processJob(
     await sleep(SCRAPE_DELAY)
   }
 
-  const errorSummary: ErrorSummary & { playwright_fallback_count?: number } = {
+  const errorSummary: ErrorSummary & {
+    playwright_fallback_count?: number
+    qualification?: { attempted: number; succeeded: number; pre_filtered: number }
+  } = {
     succeeded: processed - failed,
     failed,
     skipped: skippedCount ?? 0,
     by_error_type: errorTypeCounts,
     avg_scrape_ms: processed > 0 ? Math.round(totalMs / processed) : null,
     ...(playwrightFallbackCount > 0 && { playwright_fallback_count: playwrightFallbackCount }),
+    ...(qualifyAttempted + preFiltered > 0 && {
+      qualification: { attempted: qualifyAttempted, succeeded: qualified, pre_filtered: preFiltered },
+    }),
   }
 
   await db

@@ -114,6 +114,17 @@ export async function POST(req: NextRequest) {
       })()
     : rows
 
+  // Every title seen per company, before dedupe throws the other rows away.
+  // A sales title here is direct evidence the prospect runs a sales team.
+  const titlesByUrl = new Map<string, string[]>()
+  for (const row of allowedRows) {
+    if (!row.job_title) continue
+    const key = row.url.toLowerCase().replace(/\/$/, '')
+    const titles = titlesByUrl.get(key) ?? []
+    if (!titles.includes(row.job_title)) titles.push(row.job_title)
+    titlesByUrl.set(key, titles)
+  }
+
   // Deduplicate by URL — keep the highest-priority contact per company
   const prospectInserts = pickBestContacts(allowedRows)
     .map((row) => ({
@@ -124,6 +135,8 @@ export async function POST(req: NextRequest) {
       employee_count: row.employee_count || null,
       revenue_range: row.revenue_range || null,
       contact_name: row.contact_name || null,
+      job_title: row.job_title || null,
+      team_titles: titlesByUrl.get(row.url.toLowerCase().replace(/\/$/, '')) ?? null,
       phone: row.phone || null,
       email: row.email || null,
       city: row.city || null,

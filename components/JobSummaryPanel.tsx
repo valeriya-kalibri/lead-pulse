@@ -37,6 +37,7 @@ export default function JobSummaryPanel({ job }: { job: ScrapeJob }) {
   const failed = s?.failed ?? job.failed_urls
   const skipped = s?.skipped ?? 0
   const errorEntries = Object.entries(s?.by_error_type ?? {}).filter(([, n]) => n > 0)
+  const qual = (s as (typeof s & { qualification?: { attempted: number; succeeded: number; pre_filtered: number } }) | null)?.qualification
 
   return (
     <div className="mb-6 rounded-xl border border-gray-100 bg-white shadow-sm overflow-hidden">
@@ -50,6 +51,12 @@ export default function JobSummaryPanel({ job }: { job: ScrapeJob }) {
           <span className="text-green-600 font-medium">{succeeded} scraped</span>
           {failed > 0 && <span className="text-red-500">{failed} failed</span>}
           {skipped > 0 && <span className="text-gray-400">{skipped} skipped</span>}
+          {qual && (
+            <span className="text-[#2E3A59]/70">
+              {qual.succeeded} qualified
+              {qual.pre_filtered > 0 ? `, ${qual.pre_filtered} pre-filtered out` : ''}
+            </span>
+          )}
         </div>
         <svg
           className={`w-4 h-4 text-gray-400 transition-transform duration-150 ${open ? 'rotate-180' : ''}`}

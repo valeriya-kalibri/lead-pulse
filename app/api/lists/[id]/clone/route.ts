@@ -98,6 +98,7 @@ export async function POST(req: NextRequest, { params }: Props) {
       employeeCount: p.employee_count ?? null,
       crmEmrPlatform: p.crm_emr_platform ?? null,
       crmPlatform: p.crm_platform ?? null,
+      qualification: p.qualification ?? null,
       criteria: newOfferConfig.defaultCriteria,
       offerType: newOfferType,
     })
@@ -113,6 +114,8 @@ export async function POST(req: NextRequest, { params }: Props) {
       website_url: p.website_url,
       business_name: p.business_name,
       contact_name: p.contact_name,
+      job_title: p.job_title,
+      team_titles: p.team_titles,
       email: p.email,
       phone: p.phone,
       city: p.city,
@@ -133,6 +136,9 @@ export async function POST(req: NextRequest, { params }: Props) {
       scrape_status: 'complete' as const,
       scrape_source: p.scrape_source,
       scraped_at: p.scraped_at,
+      // Qualification is a fact about the business, not about the offer — it carries over
+      qualification: p.qualification,
+      qualification_generated_at: p.qualification_generated_at,
       // Fresh score for the new offer
       score: scored.score,
       score_reason: scored.score_reason,
