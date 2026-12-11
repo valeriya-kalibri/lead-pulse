@@ -55,10 +55,10 @@ export default function DevNotes() {
 
           <Section title="Overview">
             <p className="text-xs text-gray-600">
-              LeadPulse supports two offer types: <strong>Lead Capture</strong> and <strong>Business Analytics</strong>. Offer type is set at the list level and never on individual prospects. Every prospect in a list inherits the list&apos;s offer type. All offer config lives in a single file — <FileTag path="lib/offers.ts" /> — nothing offer-specific is hardcoded in route files.
+              LeadPulse supports three offer types: <strong>Lead Capture</strong>, <strong>Business Analytics</strong>, and <strong>Sales Coaching (Kalibri AI)</strong>. Offer type is set at the list level and never on individual prospects. Every prospect in a list inherits the list&apos;s offer type. All offer config lives in a single file — <FileTag path="lib/offers.ts" /> — nothing offer-specific is hardcoded in route files.
             </p>
             <p className="text-xs text-gray-600">
-              The core insight: the same scraped website data can support two completely different pitches. Detection always runs comprehensively. Offer type only controls how that data is <em>interpreted</em> at scoring and AI generation time.
+              The core insight: the same scraped website data can support completely different pitches. Every list is stamped with its offer at creation or import — CSV, HubSpot import, and clone all require one — and the offer badge is shown on My Lists, the list page, and the Start Scraping modal. Detection always runs comprehensively. Offer type only controls how that data is <em>interpreted</em> at scoring and AI generation time.
             </p>
           </Section>
 
@@ -76,7 +76,7 @@ export default function DevNotes() {
                 <tbody className="divide-y divide-gray-50">
                   {[
                     ['Detection modules', 'All 7 detectors always run — chatbot, contact form, booking, services, platforms, locations, analytics. Every signal collected every time.', 'lib/scraper/'],
-                    ['Data passed to Claude', 'The user message (prospect fields, website content, social content) is identical for both offers. Only the system prompt changes.', 'app/api/prospects/[id]/intel/route.ts'],
+                    ['Data passed to Claude', 'The user message (prospect fields, website content, social content) is identical for every offer. Only the system prompt changes.', 'app/api/prospects/[id]/intel/route.ts'],
                     ['Intel card JSON structure', 'Same 6 fields returned: outreach_hook, business_summary, owner_profile, social_signals, conversation_starters, pain_indicators.', 'app/api/prospects/[id]/intel/route.ts'],
                     ['Email sequence JSON structure', 'Same 6 fields: subject + body for emails 1, 2, 3. Same 3-email timing and tone guidelines.', 'app/api/prospects/[id]/sequence/route.ts'],
                     ['HubSpot sync', 'Same property names, same field mapping, no offer-prefixed fields. Last sync wins.', 'app/api/hubspot/sync/route.ts'],
@@ -154,7 +154,7 @@ export default function DevNotes() {
           <Section title="Where Each Piece Lives in Code">
             <div className="space-y-3">
               <div className="rounded-lg bg-gray-50 border border-gray-100 px-3 py-3 text-xs text-gray-600 space-y-2">
-                <p><FileTag path="lib/offers.ts" /> — <strong>Single source of truth.</strong> Defines both offer configs: defaultCriteria, intelSystemPrompt, sequenceSystemPrompt, sequenceAgencyDescription. Nothing offer-specific should be hardcoded anywhere else.</p>
+                <p><FileTag path="lib/offers.ts" /> — <strong>Single source of truth.</strong> Defines all three offer configs: defaultCriteria, intelSystemPrompt, sequenceSystemPrompt, sequenceAgencyDescription. Nothing offer-specific should be hardcoded anywhere else.</p>
                 <p><FileTag path="lib/scraper/score.ts" /> — Scoring logic. Reads offerType param, applies offer-specific HOT/WARM/COLD formula. Called by processJob.</p>
                 <p><FileTag path="lib/scraper/processJob.ts" /> — Shared scrape job runner. Fetches offer_type from the list, passes it through to score.ts.</p>
                 <p><FileTag path="app/api/prospects/[id]/intel/route.ts" /> — Intel Card generation. Fetches list to get offer_type, uses OFFERS[offer_type].intelSystemPrompt as the Claude system prompt.</p>

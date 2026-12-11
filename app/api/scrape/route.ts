@@ -3,6 +3,8 @@ import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { parseCSV, type ParsedRow } from '@/lib/csv'
 import { ALL_CRITERIA } from '@/lib/criteria'
 import { processJob } from '@/lib/scraper/processJob'
+import { isOfferType } from '@/lib/offers'
+import type { OfferType } from '@/types'
 
 export const maxDuration = 300
 
@@ -83,7 +85,7 @@ export async function POST(req: NextRequest) {
   const keywordsRaw = formData.get('keywords') as string
   const criteriaRaw = formData.get('criteria') as string
   const offerTypeRaw = formData.get('offer_type') as string | null
-  const offerType = offerTypeRaw === 'business_analytics' ? 'business_analytics' : 'lead_capture'
+  const offerType: OfferType = isOfferType(offerTypeRaw) ? offerTypeRaw : 'lead_capture'
   const csvFile = formData.get('csv') as File | null
 
   if (!name || !csvFile) {

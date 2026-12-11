@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient, createServiceClient } from '@/lib/supabase/server'
-import { OFFERS, otherOffer } from '@/lib/offers'
+import { OFFERS, OFFER_LIST, isOfferType } from '@/lib/offers'
 import { scoreProspect } from '@/lib/scraper/score'
 import type { OfferType } from '@/types'
 
@@ -29,8 +29,23 @@ export async function POST(req: NextRequest, { params }: Props) {
 
   if (!sourceList) return NextResponse.json({ error: 'List not found' }, { status: 404 })
 
-  // Determine the new offer type — always the opposite of the source
-  const newOfferType: OfferType = otherOffer(sourceList.offer_type as OfferType ?? 'lead_capture')
+  // Target offer comes from the request; with more than two offers there is no implicit "other"
+  const sourceOfferType: OfferType = isOfferType(sourceList.offer_type)
+    ? sourceList.offer_type
+    : 'lead_capture'
+  const body = await req.json().catch(() => null)
+  const requested = body?.offerType
+  const newOfferType: OfferType = isOfferType(requested)
+    ? requested
+    : (OFFER_LIST.find((o) => o.id !== sourceOfferType)!.id)
+
+  if (newOfferType === sourceOfferType) {
+    return NextResponse.json(
+      { error: 'Pick a different offer than the one this list already uses' },
+      { status: 400 }
+    )
+  }
+
   const newOfferConfig = OFFERS[newOfferType]
 
   // Fetch all scraped prospects from the source list
@@ -82,6 +97,7 @@ export async function POST(req: NextRequest, { params }: Props) {
       revenueRange: p.revenue_range ?? null,
       employeeCount: p.employee_count ?? null,
       crmEmrPlatform: p.crm_emr_platform ?? null,
+      crmPlatform: p.crm_platform ?? null,
       criteria: newOfferConfig.defaultCriteria,
       offerType: newOfferType,
     })

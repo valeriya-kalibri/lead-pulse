@@ -77,6 +77,19 @@ export const FALLBACK_TEMPLATES: Omit<IndustryTemplate, 'created_at'>[] = [
     ],
   },
   {
+    id: 'b2b_service_sellers',
+    name: 'B2B Service Sellers (Agencies & Consultants)',
+    slug: 'b2b_service_sellers',
+    sort_order: 7,
+    default_keywords: [
+      'Monthly Retainer', 'Retainer', 'Book a Call', 'Book a Strategy Call',
+      'Discovery Call', 'Strategy Session', 'Free Consultation', 'Schedule a Demo',
+      'Fractional CMO', 'Fractional CTO', 'Managed Services', 'Done-For-You',
+      'Growth Partner', 'White Label', 'Implementation', 'Onboarding Fee',
+      'Minimum Engagement', 'Starting at $', 'Our Process', 'Case Studies',
+    ],
+  },
+  {
     id: 'custom',
     name: 'Other / Custom',
     slug: 'custom',

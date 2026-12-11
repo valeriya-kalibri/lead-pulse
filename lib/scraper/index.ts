@@ -59,11 +59,18 @@ function categorizeError(err: unknown, status?: number): ErrorType {
  * Run the full detection + scoring pipeline on already-fetched HTML.
  * Returns a ScrapeResult. Does NOT check for empty pages — caller is responsible.
  */
+/** Firmographics that come from the CSV / HubSpot record, not the website — used by scoring */
+export interface Firmographics {
+  employeeCount?: string | null
+  revenueRange?: string | null
+}
+
 export function scrapeHtml(
   html: string,
   keywords: string[],
   criteria: string[] = ALL_CRITERIA,
-  offerType: OfferType = 'lead_capture'
+  offerType: OfferType = 'lead_capture',
+  firmographics: Firmographics = {}
 ): ScrapeResult {
   const $full = cheerio.load(html)
   const businessName =
@@ -112,6 +119,9 @@ export function scrapeHtml(
     locationCount: locations.locationCount,
     isMultiLocation: locations.isMultiLocation,
     crmEmrPlatform: crmEmr.crmEmrPlatform,
+    crmPlatform: crm.crmPlatform,
+    employeeCount: firmographics.employeeCount ?? null,
+    revenueRange: firmographics.revenueRange ?? null,
     criteria,
     offerType,
   })
@@ -145,7 +155,8 @@ export async function scrapeUrl(
   url: string,
   keywords: string[],
   criteria: string[] = ALL_CRITERIA,
-  offerType: OfferType = 'lead_capture'
+  offerType: OfferType = 'lead_capture',
+  firmographics: Firmographics = {}
 ): Promise<ScrapeResult> {
   try {
     const controller = new AbortController()
@@ -187,7 +198,7 @@ export async function scrapeUrl(
       }
     }
 
-    return scrapeHtml(html, keywords, criteria, offerType)
+    return scrapeHtml(html, keywords, criteria, offerType, firmographics)
   } catch (err) {
     const error = err instanceof Error ? err.message : 'Unknown error'
     return { success: false, error, errorType: categorizeError(err) }

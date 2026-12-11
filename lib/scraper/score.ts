@@ -6,6 +6,14 @@ export interface ScoreResult {
   outreach_hook: string
 }
 
+/**
+ * Criterion keys drifted: the criteria checklist uses 'crm_emr', older offer configs used
+ * 'crm_emr_platform'. Lists saved under either spelling must score the same.
+ */
+function hasCriterion(criteria: string[], ...keys: string[]): boolean {
+  return keys.some((k) => criteria.includes(k))
+}
+
 // ─── Lead Capture helpers ─────────────────────────────────────────────────────
 
 // contact_form criterion scores on !hasOnlineBooking:
@@ -212,7 +220,7 @@ function scoreBusinessAnalytics(params: {
   }
 
   // WARM — has CRM/EMR platform, data trapped inside, no analytics layer on top
-  if (criteria.includes('crm_emr_platform') && hasCrmEmr && basicAnalytics) {
+  if (hasCriterion(criteria, 'crm_emr', 'crm_emr_platform') && hasCrmEmr && basicAnalytics) {
     return {
       score: 'warm',
       score_reason: `Using ${crmEmrPlatform} with no analytics layer — data trapped in the platform`,
@@ -236,6 +244,113 @@ function scoreBusinessAnalytics(params: {
   }
 }
 
+// ─── Sales Coaching (Kalibri AI) helpers ──────────────────────────────────────
+
+// The ICP sells $3K–$25K engagements on booked video calls: a solo owner-seller
+// up to a team of ~10 closers. Enterprise sales orgs are out of scope.
+const CALL_BOOKING_PLATFORMS = ['calendly', 'acuity', 'hubspot', 'chili piper', 'savvycal']
+
+function isSmallSellingTeam(employeeCount: string | null): boolean {
+  if (!employeeCount) return false
+  return employeeCount.includes('1-5') || employeeCount.includes('6-15')
+}
+
+function isEnterpriseTeam(employeeCount: string | null): boolean {
+  if (!employeeCount) return false
+  return employeeCount.includes('50+')
+}
+
+function scoreSalesCoaching(params: {
+  hasOnlineBooking: 'yes' | 'no' | 'unknown'
+  hasContactForm: 'yes' | 'no' | 'unknown'
+  highTicketServices: string[]
+  crmPlatform: string | null
+  crmEmrPlatform: string | null
+  employeeCount: string | null
+  revenueRange: string | null
+  criteria: string[]
+}): ScoreResult {
+  const {
+    hasOnlineBooking,
+    highTicketServices,
+    crmPlatform,
+    crmEmrPlatform,
+    employeeCount,
+    criteria,
+  } = params
+
+  const booksCalls = hasOnlineBooking === 'yes'
+  const hasServices = highTicketServices.length > 0
+  const serviceSnippet = highTicketServices.slice(0, 2).join(' and ')
+  // Calendly / Acuity / HubSpot meetings on a B2B service site = a booked sales call motion
+  const bookingTool = [crmEmrPlatform, crmPlatform]
+    .filter((p): p is string => Boolean(p))
+    .find((p) => CALL_BOOKING_PLATFORMS.some((t) => p.toLowerCase().includes(t))) ?? null
+  const runsPipeline = Boolean(crmPlatform)
+  const smallTeam = isSmallSellingTeam(employeeCount)
+
+  // COLD — enterprise sales org: procurement, custom contracts, out of ICP
+  if (criteria.includes('employee_count') && isEnterpriseTeam(employeeCount)) {
+    return {
+      score: 'cold',
+      score_reason: `${employeeCount} employees — enterprise sales org, outside the small-team ICP`,
+      outreach_hook: 'Too large for a self-serve seat-priced coaching tool — deprioritize',
+    }
+  }
+
+  // HOT — books sales calls AND sells a named high-ticket engagement
+  if (criteria.includes('online_booking') && booksCalls && hasServices) {
+    const bookingLabel = bookingTool ?? 'an online booking link'
+    return {
+      score: 'hot',
+      score_reason: `Books calls via ${bookingLabel} and sells ${serviceSnippet} — closes high-ticket work on live calls`,
+      outreach_hook: `Every ${serviceSnippet} deal is won or lost on the call they book through ${bookingLabel} — no coach in the room`,
+    }
+  }
+
+  // HOT — books calls, runs a CRM pipeline, small enough to be a seat-priced buyer
+  if (criteria.includes('online_booking') && booksCalls && runsPipeline && smallTeam) {
+    return {
+      score: 'hot',
+      score_reason: `Books calls and runs ${crmPlatform} with ${employeeCount} employees — small closer team selling live`,
+      outreach_hook: `Running ${crmPlatform} and booking calls with a team of ${employeeCount} — every pricing answer is ad-libbed`,
+    }
+  }
+
+  // WARM — books calls, but no priced engagement or pipeline signal yet
+  if (criteria.includes('online_booking') && booksCalls) {
+    return {
+      score: 'warm',
+      score_reason: 'Books calls from the site — sells live, offer detail unconfirmed',
+      outreach_hook: 'Books calls straight from the site — worth confirming what they close on them',
+    }
+  }
+
+  // WARM — high-ticket engagement language plus a CRM, but no booking link detected
+  if (criteria.includes('services') && hasServices && runsPipeline) {
+    return {
+      score: 'warm',
+      score_reason: `Sells ${serviceSnippet} and runs ${crmPlatform} — likely closing on calls booked elsewhere`,
+      outreach_hook: `Sells ${serviceSnippet} through ${crmPlatform} — the close still happens on a call`,
+    }
+  }
+
+  // WARM — high-ticket engagement language alone
+  if (criteria.includes('services') && hasServices) {
+    return {
+      score: 'warm',
+      score_reason: `Sells ${serviceSnippet} — high-ticket offer, sales motion unconfirmed`,
+      outreach_hook: `Sells ${serviceSnippet} — confirm whether deals close on live calls`,
+    }
+  }
+
+  return {
+    score: 'cold',
+    score_reason: 'No booked-call sales motion or high-ticket engagement detected',
+    outreach_hook: 'No sign they sell on booked calls — low fit for live call coaching',
+  }
+}
+
 // ─── Public API ───────────────────────────────────────────────────────────────
 
 export function scoreProspect(params: {
@@ -250,10 +365,24 @@ export function scoreProspect(params: {
   revenueRange?: string | null
   employeeCount?: string | null
   crmEmrPlatform?: string | null
+  crmPlatform?: string | null
   criteria: string[]
   offerType?: OfferType
 }): ScoreResult {
   const offerType = params.offerType ?? 'lead_capture'
+
+  if (offerType === 'sales_coaching') {
+    return scoreSalesCoaching({
+      hasOnlineBooking: params.hasOnlineBooking,
+      hasContactForm: params.hasContactForm,
+      highTicketServices: params.highTicketServices,
+      crmPlatform: params.crmPlatform ?? null,
+      crmEmrPlatform: params.crmEmrPlatform ?? null,
+      employeeCount: params.employeeCount ?? null,
+      revenueRange: params.revenueRange ?? null,
+      criteria: params.criteria,
+    })
+  }
 
   if (offerType === 'business_analytics') {
     return scoreBusinessAnalytics({

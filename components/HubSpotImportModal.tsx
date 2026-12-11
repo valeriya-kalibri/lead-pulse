@@ -2,8 +2,8 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import type { IndustryTemplate } from '@/types'
-import { ALL_CRITERIA } from '@/lib/criteria'
+import type { IndustryTemplate, OfferType } from '@/types'
+import { OFFER_LIST, OFFERS } from '@/lib/offers'
 
 interface HsList {
   id: string
@@ -26,6 +26,7 @@ export default function HubSpotImportModal({ userId, isPro, hasHubspotKey, templ
   const [selectedHsId, setSelectedHsId] = useState('')
   const [listName, setListName] = useState('')
   const [selectedTemplate, setSelectedTemplate] = useState<IndustryTemplate | null>(null)
+  const [offerType, setOfferType] = useState<OfferType | null>(null)
   const [importing, setImporting] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -61,6 +62,7 @@ export default function HubSpotImportModal({ userId, isPro, hasHubspotKey, templ
     setOpen(true)
     setError(null)
     setSelectedTemplate(null)
+    setOfferType(null)
     setSelectedHsId('')
     setListName('')
     setHsList([])
@@ -75,7 +77,7 @@ export default function HubSpotImportModal({ userId, isPro, hasHubspotKey, templ
   }
 
   async function handleImport() {
-    if (!selectedHsId || !selectedTemplate || !listName.trim()) return
+    if (!selectedHsId || !selectedTemplate || !offerType || !listName.trim()) return
     setImporting(true)
     setError(null)
     try {
@@ -92,7 +94,8 @@ export default function HubSpotImportModal({ userId, isPro, hasHubspotKey, templ
           industryTemplateId: selectedTemplate.id,
           industryName: selectedTemplate.name,
           serviceKeywords: selectedTemplate.default_keywords,
-          selectedCriteria: ALL_CRITERIA,
+          selectedCriteria: OFFERS[offerType].defaultCriteria,
+          offerType,
         }),
       })
       const json = await res.json()
@@ -108,7 +111,8 @@ export default function HubSpotImportModal({ userId, isPro, hasHubspotKey, templ
     }
   }
 
-  const canSubmit = !importing && !loadingLists && selectedHsId && selectedTemplate && listName.trim()
+  const canSubmit =
+    !importing && !loadingLists && selectedHsId && selectedTemplate && offerType && listName.trim()
 
   return (
     <>
@@ -134,7 +138,7 @@ export default function HubSpotImportModal({ userId, isPro, hasHubspotKey, templ
         <>
           <div className="fixed inset-0 bg-black/30 z-40" onClick={() => setOpen(false)} />
           <div className="fixed inset-0 flex items-center justify-center z-50 p-4">
-            <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg p-6 space-y-5">
+            <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg p-6 space-y-5 max-h-[90vh] overflow-y-auto">
               <div className="flex items-center justify-between">
                 <h2 className="text-base font-semibold text-[#2E3A59]">Import New from HubSpot</h2>
                 <button
@@ -181,6 +185,44 @@ export default function HubSpotImportModal({ userId, isPro, hasHubspotKey, templ
                   placeholder="e.g. Med Spas — Chicago Q2"
                   className="w-full rounded-lg border border-gray-200 px-3 py-2.5 text-sm text-[#2E3A59] placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#AABFFF] focus:border-transparent"
                 />
+              </div>
+
+              {/* Offer picker — stamped on the list, drives scoring, intel, and sequences */}
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-gray-500">
+                  Offer this list is for
+                  <span className="ml-1 font-normal text-gray-400">(required — cannot be changed later)</span>
+                </label>
+                <div className="grid grid-cols-1 gap-2">
+                  {OFFER_LIST.map((offer) => {
+                    const selected = offerType === offer.id
+                    return (
+                      <button
+                        key={offer.id}
+                        type="button"
+                        onClick={() => setOfferType(offer.id)}
+                        className={`text-left rounded-lg border px-3 py-2.5 transition-all ${
+                          selected
+                            ? 'border-[#2E3A59] bg-[#2E3A59]'
+                            : 'border-gray-200 bg-white hover:border-[#AABFFF]'
+                        }`}
+                      >
+                        <p className={`text-sm font-semibold ${selected ? 'text-white' : 'text-[#2E3A59]'}`}>
+                          {offer.label}
+                        </p>
+                        <p className={`text-xs mt-0.5 leading-relaxed ${selected ? 'text-white/75' : 'text-gray-400'}`}>
+                          {offer.description}
+                        </p>
+                      </button>
+                    )
+                  })}
+                </div>
+                {offerType && (
+                  <p className="text-xs text-gray-400">
+                    Imported with this offer&apos;s default criteria ({OFFERS[offerType].defaultCriteria.length}).
+                    Edit them before scraping starts.
+                  </p>
+                )}
               </div>
 
               {/* Industry picker */}

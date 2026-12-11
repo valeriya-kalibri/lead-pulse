@@ -3,7 +3,7 @@ export type Role = 'admin' | 'user'
 export type YesNoUnknown = 'yes' | 'no' | 'unknown'
 export type ApolloStatus = 'not_enrolled' | 'enrolled' | 'replied' | 'bounced' | 'completed'
 export type ScrapeSource = 'node_fetch' | 'playwright'
-export type OfferType = 'lead_capture' | 'business_analytics'
+export type OfferType = 'lead_capture' | 'business_analytics' | 'sales_coaching'
 export type ErrorType =
   | 'TIMEOUT'
   | 'BLOCKED'

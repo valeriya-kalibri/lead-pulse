@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import HubSpotPullModal from '@/components/HubSpotPullModal'
 import StartScrapingModal from '@/components/StartScrapingModal'
-import { OFFERS, otherOffer } from '@/lib/offers'
+import { OFFERS, otherOffers } from '@/lib/offers'
 import type { OfferType } from '@/types'
 
 interface Props {
@@ -43,9 +43,10 @@ export default function ListActions({
   const [syncing, setSyncing] = useState(false)
   const [syncResult, setSyncResult] = useState<{ synced: number; failed: number; errors: Array<{ prospectId: string; error: string }> } | null>(null)
   const [cloning, setCloning] = useState(false)
+  const [showCloneMenu, setShowCloneMenu] = useState(false)
 
-  const targetOfferType = otherOffer(offerType)
-  const targetOfferLabel = OFFERS[targetOfferType].label
+  const cloneTargets = otherOffers(offerType)
+  const currentOfferLabel = OFFERS[offerType]?.label ?? OFFERS.lead_capture.label
 
   async function handleStartScraping(keywords: string[], criteria: string[]) {
     setScraping(true)
@@ -104,11 +105,17 @@ export default function ListActions({
     }
   }
 
-  async function handleClone() {
+  async function handleClone(targetOfferType: OfferType) {
+    const targetOfferLabel = OFFERS[targetOfferType].label
+    setShowCloneMenu(false)
     if (!confirm(`Clone this list as "${listName} — ${targetOfferLabel}"?\n\nAll scraped prospect data will be copied and re-scored for the ${targetOfferLabel} offer. Intel cards and email sequences will be cleared — generate them fresh from the new list.`)) return
     setCloning(true)
     try {
-      const res = await fetch(`/api/lists/${listId}/clone`, { method: 'POST' })
+      const res = await fetch(`/api/lists/${listId}/clone`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ offerType: targetOfferType }),
+      })
       const json = await res.json()
       if (!res.ok) {
         alert(json.error ?? 'Clone failed.')
@@ -133,6 +140,7 @@ export default function ListActions({
         isOpen={showScrapingModal}
         onClose={() => setShowScrapingModal(false)}
         listName={listName}
+        offerType={offerType}
         initialKeywords={listKeywords}
         initialCriteria={listCriteria}
         onConfirm={handleStartScraping}
@@ -156,16 +164,42 @@ export default function ListActions({
 
       {/* Clone for New Offer — shown when list has scraped prospects */}
       {hasScrapedProspects && (
-        <button
-          onClick={handleClone}
-          disabled={cloning}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-[#AABFFF] bg-[#AABFFF]/10 px-3 py-2 text-sm font-medium text-[#2E3A59] hover:bg-[#AABFFF]/20 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-        >
-          <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 17.25v3.375c0 .621-.504 1.125-1.125 1.125h-9.75a1.125 1.125 0 01-1.125-1.125V7.875c0-.621.504-1.125 1.125-1.125H6.75a9.06 9.06 0 011.5.124m7.5 10.376h3.375c.621 0 1.125-.504 1.125-1.125V11.25c0-4.46-3.243-8.161-7.5-8.876a9.06 9.06 0 00-1.5-.124H9.375c-.621 0-1.125.504-1.125 1.125v3.5m7.5 10.375H9.375a1.125 1.125 0 01-1.125-1.125v-9.25m12 6.625v-1.875a3.375 3.375 0 00-3.375-3.375h-1.5a1.125 1.125 0 01-1.125-1.125v-1.5a3.375 3.375 0 00-3.375-3.375H9.75" />
-          </svg>
-          {cloning ? 'Cloning…' : `Clone as ${targetOfferLabel}`}
-        </button>
+        <div className="relative">
+          <button
+            onClick={() => setShowCloneMenu((v) => !v)}
+            disabled={cloning}
+            title={`This list is scored for ${currentOfferLabel}`}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#AABFFF] bg-[#AABFFF]/10 px-3 py-2 text-sm font-medium text-[#2E3A59] hover:bg-[#AABFFF]/20 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 17.25v3.375c0 .621-.504 1.125-1.125 1.125h-9.75a1.125 1.125 0 01-1.125-1.125V7.875c0-.621.504-1.125 1.125-1.125H6.75a9.06 9.06 0 011.5.124m7.5 10.376h3.375c.621 0 1.125-.504 1.125-1.125V11.25c0-4.46-3.243-8.161-7.5-8.876a9.06 9.06 0 00-1.5-.124H9.375c-.621 0-1.125.504-1.125 1.125v3.5m7.5 10.375H9.375a1.125 1.125 0 01-1.125-1.125v-9.25m12 6.625v-1.875a3.375 3.375 0 00-3.375-3.375h-1.5a1.125 1.125 0 01-1.125-1.125v-1.5a3.375 3.375 0 00-3.375-3.375H9.75" />
+            </svg>
+            {cloning ? 'Cloning…' : 'Clone for New Offer'}
+            <svg className="w-3 h-3 opacity-60" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+            </svg>
+          </button>
+          {showCloneMenu && !cloning && (
+            <>
+              <div className="fixed inset-0 z-10" onClick={() => setShowCloneMenu(false)} />
+              <div className="absolute left-0 top-full mt-1.5 z-20 w-72 rounded-xl border border-gray-200 bg-white p-1.5 shadow-lg">
+                <p className="px-2.5 py-1.5 text-[11px] uppercase tracking-wide text-gray-400">
+                  Re-score this list for
+                </p>
+                {cloneTargets.map((offer) => (
+                  <button
+                    key={offer.id}
+                    onClick={() => handleClone(offer.id)}
+                    className="w-full text-left rounded-lg px-2.5 py-2 hover:bg-[#F5F7FF] transition-colors"
+                  >
+                    <p className="text-sm font-medium text-[#2E3A59]">{offer.label}</p>
+                    <p className="text-xs text-gray-400 mt-0.5 leading-relaxed">{offer.description}</p>
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+        </div>
       )}
 
       {/* HubSpot refresh */}

@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceClient } from '@/lib/supabase/server'
 import { getValidToken } from '@/lib/hubspot'
+import { OFFERS, isOfferType } from '@/lib/offers'
+import type { OfferType } from '@/types'
 
 const HS_BASE = 'https://api.hubapi.com'
 
@@ -128,6 +130,7 @@ export async function POST(req: NextRequest) {
     industryName,              // optional for hubspot_list
     serviceKeywords,           // optional for hubspot_list (string[])
     selectedCriteria,          // optional for hubspot_list (string[])
+    offerType,                 // required for hubspot_list — which Kalibri offer this list is for
     currentListId,             // required for leadpulse_list
     currentListName,           // required for leadpulse_list (leadpulse_list_name filter)
   } = body ?? {}
@@ -137,6 +140,12 @@ export async function POST(req: NextRequest) {
   }
   if (source === 'hubspot_list' && (!hubspotListId || !hubspotListName)) {
     return NextResponse.json({ error: 'Missing hubspotListId or hubspotListName' }, { status: 400 })
+  }
+  if (source === 'hubspot_list' && !isOfferType(offerType)) {
+    return NextResponse.json(
+      { error: 'Select which offer this list is being imported for' },
+      { status: 400 }
+    )
   }
   if (source === 'leadpulse_list' && (!currentListId || !currentListName)) {
     return NextResponse.json({ error: 'Missing currentListId or currentListName' }, { status: 400 })
@@ -300,7 +309,8 @@ export async function POST(req: NextRequest) {
         industry_template_id: safeTemplateId,
         industry_name: industryName ?? null,
         service_keywords: serviceKeywords ?? [],
-        selected_criteria: selectedCriteria ?? null,
+        selected_criteria: selectedCriteria ?? OFFERS[offerType as OfferType].defaultCriteria,
+        offer_type: offerType,
         total_prospects: 0,
         hot_count: 0,
         warm_count: 0,

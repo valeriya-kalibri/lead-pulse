@@ -5,6 +5,7 @@ import type { Prospect, ProspectList, ScrapeJob } from '@/types'
 import ProspectTable from '@/components/ProspectTable'
 import JobSummaryPanel from '@/components/JobSummaryPanel'
 import JobPoller from '@/components/JobPoller'
+import OfferBadge from '@/components/OfferBadge'
 import ListActions from './ListActions'
 
 interface Props {
@@ -61,7 +62,10 @@ export default async function ListPage({ params }: Props) {
       <JobPoller isActive={isJobActive} />
       <div className="flex items-start justify-between mb-6">
         <div>
-          <h1 className="text-xl font-semibold text-[#2E3A59]">{pl.name}</h1>
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-xl font-semibold text-[#2E3A59]">{pl.name}</h1>
+            <OfferBadge offerType={pl.offer_type} />
+          </div>
           {pl.industry_name && (
             <p className="text-sm text-gray-400 mt-0.5">{pl.industry_name}</p>
           )}

@@ -23,7 +23,7 @@ export async function processJob(
 
   const { data: pendingProspects } = await db
     .from('prospects')
-    .select('id, website_url')
+    .select('id, website_url, employee_count, revenue_range')
     .eq('list_id', listId)
     .eq('scrape_status', 'pending')
 
@@ -48,14 +48,18 @@ export async function processJob(
     await db.from('prospects').update({ scrape_status: 'processing' }).eq('id', prospect.id)
 
     const t0 = Date.now()
-    let result = await scrapeUrl(prospect.website_url, keywords, criteria, offerType)
+    const firmographics = {
+      employeeCount: prospect.employee_count ?? null,
+      revenueRange: prospect.revenue_range ?? null,
+    }
+    let result = await scrapeUrl(prospect.website_url, keywords, criteria, offerType, firmographics)
     let usedPlaywright = false
 
     // Playwright fallback for SPA/React sites that return an empty page shell
     if (!result.success && result.errorType === 'EMPTY_PAGE') {
       const html = await playwrightFetch(prospect.website_url)
       if (html) {
-        result = scrapeHtml(html, keywords, criteria, offerType)
+        result = scrapeHtml(html, keywords, criteria, offerType, firmographics)
         usedPlaywright = true
         playwrightFallbackCount++
       }

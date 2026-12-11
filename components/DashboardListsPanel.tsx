@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import type { IndustryTemplate, ProspectList } from '@/types'
 import HubSpotImportModal from '@/components/HubSpotImportModal'
+import OfferBadge from '@/components/OfferBadge'
 import DeleteListButton from '@/app/(dashboard)/dashboard/DeleteListButton'
 
 // ── Status pill ───────────────────────────────────────────────────────────────
@@ -206,6 +207,7 @@ export default function DashboardListsPanel({ lists, userId, isPro, hasHubspotKe
                 {/* Checkbox col — no header checkbox (single-select only) */}
                 <th className="w-10 px-4 py-3" />
                 <th className="text-left px-4 py-3 font-medium text-gray-500">Name</th>
+                <th className="text-left px-4 py-3 font-medium text-gray-500">Offer</th>
                 <th className="text-left px-4 py-3 font-medium text-gray-500">Industry</th>
                 <th className="text-right px-4 py-3 font-medium text-gray-500">Prospects</th>
                 <th className="text-right px-4 py-3 font-medium text-gray-500">Hot</th>
@@ -238,6 +240,9 @@ export default function DashboardListsPanel({ lists, userId, isPro, hasHubspotKe
                       <Link href={`/lists/${list.id}`} className="font-medium text-[#2E3A59] hover:underline">
                         {list.name}
                       </Link>
+                    </td>
+                    <td className="px-4 py-3">
+                      <OfferBadge offerType={list.offer_type} size="sm" />
                     </td>
                     <td className="px-4 py-3 text-gray-500">{list.industry_name ?? '—'}</td>
                     <td className="px-4 py-3 text-right tabular-nums">{list.total_prospects}</td>

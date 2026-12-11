@@ -2,11 +2,14 @@
 
 import { useState, useEffect } from 'react'
 import { CRITERIA_LIST, ALL_CRITERIA } from '@/lib/criteria'
+import OfferBadge from '@/components/OfferBadge'
+import type { OfferType } from '@/types'
 
 interface Props {
   isOpen: boolean
   onClose: () => void
   listName: string
+  offerType: OfferType
   initialKeywords: string[]
   initialCriteria: string[]
   onConfirm: (keywords: string[], criteria: string[]) => void
@@ -17,6 +20,7 @@ export default function StartScrapingModal({
   isOpen,
   onClose,
   listName,
+  offerType,
   initialKeywords,
   initialCriteria,
   onConfirm,
@@ -62,6 +66,10 @@ export default function StartScrapingModal({
             <div>
               <h2 className="text-base font-semibold text-[#2E3A59]">Configure Scraping</h2>
               <p className="text-xs text-gray-400 mt-0.5">{listName}</p>
+              <div className="mt-1.5 flex items-center gap-1.5">
+                <span className="text-xs text-gray-400">Scored for</span>
+                <OfferBadge offerType={offerType} size="sm" />
+              </div>
             </div>
             <button
               onClick={onClose}
